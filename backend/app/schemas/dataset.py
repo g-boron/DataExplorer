@@ -11,3 +11,14 @@ class Dataset(BaseModel):
   column_count: int
   rows_count: int
   columns: list[str]
+
+
+class DatasetItem(BaseModel):
+  dataset_id: str
+  original_file_name: str
+  dataset_timestamp: datetime
+
+
+class DatasetList(BaseModel):
+  count: int
+  datasets: list[DatasetItem]

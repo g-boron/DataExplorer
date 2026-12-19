@@ -1,9 +1,10 @@
-from uuid import uuid4
+from uuid import uuid4, UUID
 import logging
 from pathlib import Path
 from io import BytesIO
 from datetime import datetime, timezone
 import json
+import os
 
 from fastapi import UploadFile
 import polars as pl
@@ -83,3 +84,59 @@ async def receive_file(
   await save_json_metadata(dataset_id, data_to_return, data_dir)
 
   return data_to_return, "", 200
+
+
+async def get_all_datasets(data_dir: Path) -> list:
+  metadata_dir = Path(data_dir / "metadata")
+  metadata_files = os.listdir(metadata_dir)
+  logger.info(f"Found {len(metadata_files)} datasets.")
+  datasets = []
+
+  for metadata_file in metadata_files:
+    metadata_path = Path(metadata_dir / metadata_file)
+    if not metadata_path.is_file():
+      logger.warning(f"{metadata_path} is not a file, skipping.")
+      continue
+    logger.info(f"Reading {metadata_path}")
+    try:
+      with open(metadata_path, "r", encoding="utf-8") as f:
+        metadata = json.load(f)
+        dataset_id = metadata["dataset_id"]
+        original_file_name = metadata["original_file_name"]
+        dataset_timestamp = datetime.fromisoformat(
+          metadata["dataset_timestamp"]
+        )
+        dataset_item = {
+          "dataset_id": dataset_id,
+          "original_file_name": original_file_name,
+          "dataset_timestamp": dataset_timestamp
+        }
+        datasets.append(dataset_item)
+    except json.JSONDecodeError as e:
+      logger.error(f"Error during reading json file: {e}")
+
+  return datasets
+
+
+async def get_dataset_metadata(
+  dataset_id: str, data_dir: Path
+) -> tuple[dict, int, str]:
+  try:
+    UUID(dataset_id, version=4)
+  except ValueError:
+    logger.error("Dataset ID has invalid format.")
+    return {}, 400, "Field dataset_id has an invalid format!"
+
+  metadata_path = Path(data_dir / "metadata")
+  metadata_file = Path(metadata_path / f"{dataset_id}.json")
+  if not metadata_file.is_file():
+    logger.error("Cannot find given dataset in metadata files.")
+    return {}, 404, "Could not find given dataset!"
+
+  try:
+    with open(metadata_file, "r", encoding="utf-8") as f:
+      metadata = json.load(f)
+      return metadata, 200, ""
+  except json.JSONDecodeError as e:
+    logger.error(f"Error during reading json file: {e}")
+    return {}, 500, "Metadata file is broken!"
